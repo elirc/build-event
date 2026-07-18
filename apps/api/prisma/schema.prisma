@@ -1,0 +1,376 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  firstName     String
+  lastName      String
+  role          UserRole @default(ATTENDEE)
+  avatarUrl     String?
+  tokenVersion  Int      @default(0)
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  organizationName String?
+  organizationLogo String?
+  organizationUrl  String?
+
+  events          Event[]
+  orders          Order[]
+  teamMemberships OrganizerTeamMember[]
+  checkins        Ticket[]                @relation("CheckedInBy")
+  waitlists       Waitlist[]
+
+  @@index([email])
+}
+
+enum UserRole {
+  ATTENDEE
+  ORGANIZER
+  ADMIN
+}
+
+model OrganizerTeamMember {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  organizerId String
+  canScan     Boolean  @default(true)
+  canEdit     Boolean  @default(false)
+  invitedAt   DateTime @default(now())
+  acceptedAt  DateTime?
+
+  @@unique([userId, organizerId])
+  @@index([organizerId])
+}
+
+model Event {
+  id            String        @id @default(cuid())
+  title         String
+  slug          String        @unique
+  description   String
+  category      EventCategory
+  status        EventStatus   @default(DRAFT)
+  coverImageUrl String?
+
+  startsAt DateTime
+  endsAt   DateTime
+  timezone String
+
+  venueName     String
+  venueAddress  String
+  venueCity     String
+  venueState    String?
+  venueCountry  String  @default("US")
+  venueCapacity Int
+  venueLat      Float?
+  venueLng      Float?
+
+  isOnline  Boolean @default(false)
+  onlineUrl String?
+
+  isRefundable    Boolean @default(true)
+  refundCutoffDays Int    @default(7)
+  allowTransfers  Boolean @default(true)
+
+  organizerId String
+  organizer   User   @relation(fields: [organizerId], references: [id])
+
+  ticketTiers   TicketTier[]
+  orders        Order[]
+  tickets       Ticket[]
+  seatingChart  SeatingChart?
+  scheduleItems EventScheduleItem[]
+  waitlists     Waitlist[]
+  promoCodes    PromoCode[]
+
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([organizerId])
+  @@index([status])
+  @@index([startsAt])
+  @@index([category])
+  @@index([slug])
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+  COMPLETED
+}
+
+enum EventCategory {
+  CONFERENCE
+  CONCERT
+  WORKSHOP
+  MEETUP
+  SPORTS
+  THEATER
+  FESTIVAL
+  OTHER
+}
+
+model EventScheduleItem {
+  id          String   @id @default(cuid())
+  eventId     String
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title       String
+  speaker     String?
+  description String?
+  room        String?
+  startsAt    DateTime
+  endsAt      DateTime
+  sortOrder   Int      @default(0)
+
+  @@index([eventId])
+}
+
+model TicketTier {
+  id            String   @id @default(cuid())
+  eventId       String
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  price         Decimal  @db.Decimal(10, 2)
+  totalCapacity Int
+  soldCount     Int      @default(0)
+  reservedCount Int      @default(0)
+  maxPerOrder   Int      @default(4)
+  sortOrder     Int      @default(0)
+
+  salesStartAt DateTime
+  salesEndAt   DateTime
+
+  isActive Boolean @default(true)
+  version  Int     @default(0)
+
+  tickets    Ticket[]
+  orderItems OrderItem[]
+  waitlists  Waitlist[]
+
+  @@index([eventId])
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  orderNumber           String      @unique
+  userId                String
+  user                  User        @relation(fields: [userId], references: [id])
+  eventId               String
+  event                 Event       @relation(fields: [eventId], references: [id])
+  status                OrderStatus @default(PENDING)
+  subtotal              Decimal     @db.Decimal(10, 2)
+  platformFee           Decimal     @db.Decimal(10, 2) @default(0)
+  totalAmount           Decimal     @db.Decimal(10, 2)
+  stripePaymentIntentId String?     @unique
+  promoCodeId           String?
+  promoCode             PromoCode?  @relation(fields: [promoCodeId], references: [id])
+  discountAmount        Decimal     @db.Decimal(10, 2) @default(0)
+  expiresAt             DateTime?
+  completedAt           DateTime?
+  refundedAt            DateTime?
+  items                 OrderItem[]
+  tickets               Ticket[]
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+enum OrderStatus {
+  PENDING
+  COMPLETED
+  REFUNDED
+  CANCELLED
+  EXPIRED
+}
+
+model OrderItem {
+  id           String     @id @default(cuid())
+  orderId      String
+  order        Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ticketTierId String
+  ticketTier   TicketTier @relation(fields: [ticketTierId], references: [id])
+  quantity     Int
+  unitPrice    Decimal    @db.Decimal(10, 2)
+  totalPrice   Decimal    @db.Decimal(10, 2)
+
+  @@index([orderId])
+}
+
+model Ticket {
+  id         String       @id @default(cuid())
+  ticketCode String       @unique @default(cuid())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id])
+  eventId    String
+  event      Event        @relation(fields: [eventId], references: [id])
+  tierId     String
+  tier       TicketTier   @relation(fields: [tierId], references: [id])
+  status     TicketStatus @default(VALID)
+
+  attendeeName  String
+  attendeeEmail String
+
+  seatId String? @unique
+  seat   Seat?   @relation(fields: [seatId], references: [id])
+
+  checkedInAt   DateTime?
+  checkedInById String?
+  checkedInBy   User?     @relation("CheckedInBy", fields: [checkedInById], references: [id])
+
+  transferredFromTicketId String?
+  originalOrderId         String?
+  qrCodeDataUrl           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([eventId])
+  @@index([tierId])
+  @@index([status])
+  @@index([ticketCode])
+}
+
+enum TicketStatus {
+  VALID
+  CHECKED_IN
+  CANCELLED
+  TRANSFERRED
+  REFUNDED
+}
+
+model SeatingChart {
+  id        String    @id @default(cuid())
+  eventId   String    @unique
+  event     Event     @relation(fields: [eventId], references: [id])
+  name      String    @default("Main")
+  sections  Section[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Section {
+  id             String       @id @default(cuid())
+  seatingChartId String
+  seatingChart   SeatingChart @relation(fields: [seatingChartId], references: [id], onDelete: Cascade)
+  name           String
+  color          String       @default("#2563eb")
+  sortOrder      Int          @default(0)
+  svgPathData    String?
+  offsetX        Float        @default(0)
+  offsetY        Float        @default(0)
+  rows           Row[]
+
+  @@index([seatingChartId])
+}
+
+model Row {
+  id          String  @id @default(cuid())
+  sectionId   String
+  section     Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  label       String
+  seats       Seat[]
+  sortOrder   Int     @default(0)
+  startX      Float   @default(0)
+  startY      Float   @default(0)
+  curveRadius Float?
+
+  @@index([sectionId])
+}
+
+model Seat {
+  id         String     @id @default(cuid())
+  rowId      String
+  row        Row        @relation(fields: [rowId], references: [id], onDelete: Cascade)
+  seatNumber String
+  label      String
+  category   String
+  status     SeatStatus @default(AVAILABLE)
+  heldBy     String?
+  heldUntil  DateTime?
+  posX       Float      @default(0)
+  posY       Float      @default(0)
+  ticket     Ticket?
+
+  @@index([rowId])
+  @@index([status])
+  @@index([heldUntil])
+}
+
+enum SeatStatus {
+  AVAILABLE
+  HELD
+  SOLD
+  BLOCKED
+}
+
+model Waitlist {
+  id             String         @id @default(cuid())
+  eventId        String
+  event          Event          @relation(fields: [eventId], references: [id])
+  tierId         String
+  tier           TicketTier     @relation(fields: [tierId], references: [id])
+  userId         String
+  user           User           @relation(fields: [userId], references: [id])
+  position       Int
+  status         WaitlistStatus @default(WAITING)
+  offeredAt      DateTime?
+  offerExpiresAt DateTime?
+  acceptedAt     DateTime?
+  notifiedAt     DateTime?
+  createdAt      DateTime       @default(now())
+
+  @@unique([tierId, userId])
+  @@index([tierId, status])
+  @@index([offerExpiresAt])
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  ACCEPTED
+  EXPIRED
+  CANCELLED
+}
+
+model PromoCode {
+  id            String       @id @default(cuid())
+  eventId       String
+  event         Event        @relation(fields: [eventId], references: [id])
+  code          String
+  discountType  DiscountType
+  discountValue Decimal      @db.Decimal(10, 2)
+  maxUses       Int?
+  currentUses   Int          @default(0)
+  tierId        String?
+  validFrom     DateTime
+  validUntil    DateTime
+  isActive      Boolean      @default(true)
+  orders        Order[]
+
+  @@unique([eventId, code])
+  @@index([eventId])
+  @@index([code])
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}

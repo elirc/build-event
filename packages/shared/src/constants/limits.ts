@@ -1,0 +1,5 @@
+export const MAX_TICKETS_PER_ORDER = 10;
+export const CHECKOUT_SESSION_TIMEOUT_MINUTES = 10;
+export const SEAT_HOLD_TIMEOUT_MINUTES = 8;
+export const WAITLIST_OFFER_HOURS = 24;
+export const DEFAULT_LOCK_PERIOD_DAYS = 7;
