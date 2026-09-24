@@ -1,0 +1,82 @@
+diff --git a/apps/api/src/services/order-number.ts b/apps/api/src/services/order-number.ts
+index e6910a8..d670942 100644
+--- a/apps/api/src/services/order-number.ts
++++ b/apps/api/src/services/order-number.ts
+@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
+ type Tx = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
+ 
+ export async function generateOrderNumber(tx: Prisma.TransactionClient | Tx) {
+-  const count = await tx.order.count();
++  void tx;
+   const year = new Date().getFullYear();
+-  return `TIX-${year}-${String(count + 1).padStart(6, '0')}`;
++  return `TIX-${year}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+ }
+diff --git a/apps/api/src/services/reservation.service.ts b/apps/api/src/services/reservation.service.ts
+index 0548d99..9cfbdb7 100644
+--- a/apps/api/src/services/reservation.service.ts
++++ b/apps/api/src/services/reservation.service.ts
+@@ -6,6 +6,22 @@ import { generateOrderNumber } from './order-number.js';
+ export function createReservationService(prisma: PrismaClient) {
+   const maxRetryAttempts = 5;
+   const checkoutTimeoutMs = CHECKOUT_SESSION_TIMEOUT_MINUTES * 60 * 1000;
++  // Admission control: at most N reservation transactions per process; the rest wait briefly, then get 503.
++  const maxInFlight = 6;
++  const maxQueueWaitMs = 5000;
++  let inFlight = 0;
++  const waiters: Array<() => void> = [];
++  async function admit<T>(fn: () => Promise<T>): Promise<T> {
++    if (inFlight >= maxInFlight) {
++      await new Promise<void>((resolve, reject) => {
++        const t = setTimeout(() => { const i = waiters.indexOf(go); if (i >= 0) waiters.splice(i, 1); reject(new AppError('Busy, retry shortly', 503, 'BUSY')); }, maxQueueWaitMs);
++        const go = () => { clearTimeout(t); resolve(); };
++        waiters.push(go);
++      });
++    }
++    inFlight++;
++    try { return await fn(); } finally { inFlight--; waiters.shift()?.(); }
++  }
+ 
+   return {
+     async reserveTickets(input: {
+@@ -31,7 +47,7 @@ export function createReservationService(prisma: PrismaClient) {
+ 
+       for (let attempt = 0; attempt < maxRetryAttempts; attempt++) {
+         try {
+-          return await this.attemptReservation(input);
++          return await admit(() => this.attemptReservation(input));
+         } catch (error) {
+           if (error instanceof OptimisticLockError && attempt < maxRetryAttempts - 1) {
+             await sleep(Math.random() * 100 * (attempt + 1));
+@@ -85,15 +101,13 @@ export function createReservationService(prisma: PrismaClient) {
+               );
+             }
+ 
+-            const result = await tx.ticketTier.updateMany({
+-              where: { id: item.tierId, version: tier.version },
+-              data: {
+-                reservedCount: { increment: item.quantity },
+-                version: { increment: 1 },
+-              },
+-            });
+-
+-            if (result.count === 0) throw new OptimisticLockError();
++            // One statement: the row lock serializes buyers, the WHERE clause is the capacity check.
++            const updated = await tx.$executeRaw`
++              UPDATE "TicketTier"
++                 SET "reservedCount" = "reservedCount" + ${item.quantity}, version = version + 1
++               WHERE id = ${item.tierId}
++                 AND "totalCapacity" - "soldCount" - "reservedCount" >= ${item.quantity}`;
++            if (updated === 0) throw new AppError(`${tier.name} is sold out`, 409, 'SOLD_OUT');
+ 
+             const totalPrice = Number(tier.price) * item.quantity;
+             subtotal += totalPrice;
+@@ -128,7 +142,7 @@ export function createReservationService(prisma: PrismaClient) {
+             include: { items: { include: { ticketTier: true } }, event: true },
+           });
+         },
+-        { isolationLevel: 'Serializable' as Prisma.TransactionIsolationLevel },
++        { isolationLevel: 'ReadCommitted' as Prisma.TransactionIsolationLevel },
+       );
+     },
+ 
