@@ -39,3 +39,7 @@ npm run test
 npm --workspace @ticketing/api run db:push
 npm --workspace @ticketing/api run db:seed
 ```
+
+## Source-based improvement course
+
+[Start the course](astraupskill/README.md). It complements the existing project and learning documentation with a focused trace, regression, and practice sequence.

@@ -1,0 +1,36 @@
+{
+  "project": "BuildEvent",
+  "assumption_status": "hypothetical teaching load, not measured",
+  "calculations": [
+    {
+      "label": "Illustrative event-browsing traffic",
+      "kind": "readRps",
+      "args": {
+        "active": 6000,
+        "readsPerMinute": 10
+      },
+      "expected": 1000,
+      "unit": "requests/s"
+    },
+    {
+      "label": "Reservation-intent exercise rate",
+      "kind": "writeRps",
+      "args": {
+        "active": 6000,
+        "writesPerHour": 6
+      },
+      "expected": 10,
+      "unit": "writes/s"
+    },
+    {
+      "label": "Eligible public-page origin reads with 90 percent hits",
+      "kind": "originRps",
+      "args": {
+        "readsPerSecond": 1000,
+        "hitRate": 0.9
+      },
+      "expected": 100,
+      "unit": "requests/s"
+    }
+  ]
+}

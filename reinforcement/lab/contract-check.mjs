@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const subject = await import(process.argv.includes('--reference') ? '../_answers/reference.mjs' : './exercise.mjs');
+const {summarizeSelection:s}=subject;
+const tiers=Object.freeze([{id:'paid',priceCents:1250,maxPerOrder:4,available:3},{id:'free',priceCents:0,maxPerOrder:2,available:10}].map(Object.freeze));
+test('empty selection is ineligible',()=>assert.deepEqual(s(tiers,{}),{quantity:0,totalCents:0,canReserve:false}));
+test('mixed quantities preserve exact cent total',()=>assert.deepEqual(s(tiers,{paid:2,free:1}),{quantity:3,totalCents:2500,canReserve:true}));
+test('free tickets are eligible',()=>assert.deepEqual(s(tiers,{free:1}),{quantity:1,totalCents:0,canReserve:true}));
+test('availability and per-order bounds both apply',()=>{assert.throws(()=>s(tiers,{paid:4}),RangeError);assert.throws(()=>s(tiers,{free:3}),RangeError);});
+test('negative, fractional, string and unknown selections are rejected',()=>{for(const n of [-1,0.5,'1',NaN])assert.throws(()=>s(tiers,{paid:n}),RangeError);assert.throws(()=>s(tiers,{missing:0}),RangeError);});
+test('unsafe aggregate is rejected',()=>assert.throws(()=>s([{id:'x',priceCents:Number.MAX_SAFE_INTEGER,maxPerOrder:2,available:2}],{x:2}),RangeError));
+test('does not mutate frozen selection',()=>{const q=Object.freeze({paid:1});assert.equal(s(tiers,q).totalCents,1250);assert.deepEqual(q,{paid:1});});

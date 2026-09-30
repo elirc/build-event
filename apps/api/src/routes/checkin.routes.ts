@@ -11,7 +11,8 @@ export async function checkinRoutes(fastify: FastifyInstance) {
     { preHandler: [authenticate, requireEventAccess('scan')] },
     async (request) => {
       const body = z.object({ qrToken: z.string().min(1) }).parse(request.body);
-      return checkinService.checkIn(body.qrToken, request.user!.userId);
+      const { eventId } = request.params as { eventId: string };
+      return checkinService.checkIn(body.qrToken, eventId, request.user!.userId);
     },
   );
 

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const subject = await import(process.argv.includes('--reference') ? '../../_answers/b.mjs' : './exercise.mjs');
+const {observeOrder:o}=subject;const e=(id,type)=>({id,type});const base=()=>({status:'PENDING',seen:[]});
+test('success advances pending to paid',()=>assert.equal(o(base(),e('1','paymentSucceeded')).status,'PAID'));
+test('expiry then success requires review',()=>assert.equal(o(o(base(),e('1','expired')),e('2','paymentSucceeded')).status,'REVIEW'));
+test('paid is not downgraded by expiry',()=>assert.equal(o(o(base(),e('1','paymentSucceeded')),e('2','expired')).status,'PAID'));
+test('duplicate event returns same object',()=>{const x=o(base(),e('1','paymentSucceeded'));assert.equal(o(x,e('1','paymentSucceeded')),x);});
+test('review is retained and new IDs recorded',()=>{const x={status:'REVIEW',seen:['1']};assert.deepEqual(o(x,e('2','expired')),{status:'REVIEW',seen:['1','2']});});
+test('input state and seen array are preserved',()=>{const x=Object.freeze({status:'PENDING',seen:Object.freeze([])});o(x,e('1','expired'));assert.deepEqual(x.seen,[]);});

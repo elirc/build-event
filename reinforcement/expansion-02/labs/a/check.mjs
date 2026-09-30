@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const subject = await import(process.argv.includes('--reference') ? '../../_answers/a.mjs' : './exercise.mjs');
+const {holdClock:c}=subject;const b={expiresAtServerMs:110000,serverNowAtSyncMs:100000};
+test('uses synchronized elapsed time',()=>assert.deepEqual(c({...b,elapsedMs:3500}),{remainingMs:6500,seconds:7,expired:false}));
+test('positive fraction displays one second',()=>assert.equal(c({...b,elapsedMs:9999}).seconds,1));
+test('exact expiry is expired',()=>assert.deepEqual(c({...b,elapsedMs:10000}),{remainingMs:0,seconds:0,expired:true}));
+test('past expiry clamps to zero',()=>assert.equal(c({...b,elapsedMs:10001}).remainingMs,0));
+test('invalid time is rejected',()=>{for(const elapsedMs of [-1,NaN,Infinity])assert.throws(()=>c({...b,elapsedMs}),TypeError);});
+test('function depends only on supplied values',()=>{const x=Object.freeze({...b,elapsedMs:0});assert.deepEqual(c(x),c(x));assert.equal(x.elapsedMs,0);});

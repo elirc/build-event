@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const subject = await import(process.argv.includes('--reference') ? '../_interviewer/reference.mjs' : './exercise.mjs');
+const {allocateRequests:f}=subject;const r=(id,quantity)=>({id,quantity});
+test('exact capacity is accepted',()=>assert.deepEqual(f(2,[r('a',2)]),{decisions:[{id:'a',status:'accepted'}],remaining:0}));
+test('later request cannot oversell',()=>assert.deepEqual(f(1,[r('a',1),r('b',1)]).decisions.map(x=>x.status),['accepted','denied']));
+test('denied request does not prevent a later smaller one',()=>assert.deepEqual(f(2,[r('a',3),r('b',1)]),{decisions:[{id:'a',status:'denied'},{id:'b',status:'accepted'}],remaining:1}));
+test('zero capacity denies positive demand',()=>assert.equal(f(0,[r('a',1)]).decisions[0].status,'denied'));
+test('empty requests preserve capacity',()=>assert.deepEqual(f(5,[]),{decisions:[],remaining:5}));
+test('invalid numbers reject',()=>{for(const n of [-1,1.5,NaN])assert.throws(()=>f(n,[]),RangeError);for(const n of [0,-1,1.5])assert.throws(()=>f(3,[r('a',n)]),RangeError);});
+test('frozen requests remain unchanged',()=>{const rows=Object.freeze([Object.freeze(r('a',1))]);assert.equal(f(3,rows).remaining,2);assert.equal(rows[0].quantity,1);});
