@@ -10,6 +10,15 @@ Exercise four: scan one valid ticket concurrently with two staff identities. Sta
 
 Exercise five: present a correctly decoded QR whose event differs from the authorized route event. Identify the rejection point and which database mutation must remain unused. Distinguish event binding from the separate signature-verification responsibility.
 
+## Checking your answers
+
+Predict on paper first, then compare against the labelled answers in
+[06-SOLUTIONS-AND-REVIEW](06-SOLUTIONS-AND-REVIEW.md). The authoritative
+check is `apps/api/tests/order-checkin.test.ts`, quoted below — its
+assertions encode the expected winner/loser results, update counts, and
+conflict responses. After `npm install`, `npm test` runs it through
+Turborepo (`turbo test` fans out to every workspace).
+
 ## Source excerpt
 
 From [apps/api/tests/order-checkin.test.ts](../apps/api/tests/order-checkin.test.ts).

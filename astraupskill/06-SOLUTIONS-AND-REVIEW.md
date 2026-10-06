@@ -1,14 +1,14 @@
 # Review the winner and the losing response
 
-Both paid requests use order:<id>:payment-intent. One local binding wins and the other reconciles with the stored association. The fake provider can receive two calls while returning one logical fixture intent. That demonstrates key reuse and local response handling, not a universal exactly-once guarantee.
+**Exercise one.** Both paid requests use order:<id>:payment-intent. One local binding wins and the other reconciles with the stored association. The fake provider can receive two calls while returning one logical fixture intent. That demonstrates key reuse and local response handling, not a universal exactly-once guarantee.
 
-A changed amount, version, status, owner, or existing intent can prevent the captured update from matching. The reread determines whether to return the persisted winner or report conflict. A local rejection cannot undo an already created provider object; operational reconciliation remains a separate concern.
+**Exercise two.** A changed amount, version, status, owner, or existing intent can prevent the captured update from matching. The reread determines whether to return the persisted winner or report conflict. A local rejection cannot undo an already created provider object; operational reconciliation remains a separate concern.
 
-Concurrent completion yields one true and one false result, one inventory adjustment for the fixture tier, and two tickets. A free checkout that loses to cancellation must return conflict. Losing to an already completed state can safely return completion only after checking the current owner's order.
+**Exercise three.** Concurrent completion yields one true and one false result, one inventory adjustment for the fixture tier, and two tickets. A free checkout that loses to cancellation must return conflict. Losing to an already completed state can safely return completion only after checking the current owner's order.
 
-Concurrent scans allow one success. The loser reads stored checkedInAt and checkedInBy details from the winning transition. A QR bound to another event is rejected before mutation, even if its decoding succeeded and the staff member is authorized for the route event.
+**Exercises four and five.** Concurrent scans allow one success. The loser reads stored checkedInAt and checkedInBy details from the winning transition. A QR bound to another event is rejected before mutation, even if its decoding succeeded and the staff member is authorized for the route event.
 
-Reviewers should distinguish transaction-contained stock and ticket writes from post-commit QR work, and simulated conditional updates from real database isolation. The test names and final report should retain those limits rather than imply provider, cryptographic, or deployed workflow certification.
+**Reviewer checklist.** Reviewers should distinguish transaction-contained stock and ticket writes from post-commit QR work, and simulated conditional updates from real database isolation. The test names and final report should retain those limits rather than imply provider, cryptographic, or deployed workflow certification.
 
 ## Source excerpt
 
